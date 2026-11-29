@@ -1,7 +1,3 @@
----
-inclusion: always
----
-
 # FLUCTLIGHT project context
 
 Last updated 2026-11-29 during environment initialization (FL-000). The full inspection record is in `docs/FL-000-initialization-report.md`.
@@ -19,15 +15,15 @@ Research branches:
 ## Roles
 
 - The external research workspace decides hypotheses, methodology, research direction, and protocol parameters.
-- The implementation agent in this repository handles implementation, testing, experiment execution, debugging, reproducibility, and technical documentation.
+- Implementation contributors handle implementation, testing, experiment execution, debugging, reproducibility, and technical documentation.
 
-## Decisions recorded (user, 2026-11-29)
+## Decisions recorded (2026-11-29)
 
 1. NumPy is a direct dependency.
 2. CC-001 is the parent experiment directory. CC-001A is the baseline investigation conducted within `experiments/CC-001/`.
 3. The CC-001 hypothesis keeps the label "Open hypothesis". Approval of a hypothesis for testing does not establish its scientific validity.
 4. The research workspace will complete the literature review.
-5. Experiments are CPU-compatible. Prefer D: for datasets, caches, and experimental storage.
+5. Experiments are CPU-compatible. Prefer D: for datasets, caches, and experimental storage on the reference machine.
 
 ## Active experiment
 
@@ -60,9 +56,11 @@ The CC-001 protocol requires these decisions before any outcome is observed. The
 
 - At inspection, branch `main` was at commit `488af12` ("Document FLUCTLIGHT research vision and CC-001 baseline protocol"). That was the only commit, and it matched `origin/main`.
 - Before FL-000, the repository held nine Markdown documents and no code, tests, datasets, configuration, or CI workflows.
-- The FL-000 commit ("FL-000: initialize engineering environment and steering") adds the initialization files. Use `git log` to find its hash.
+- The FL-000 commit `5218015` adds the initialization files. FL-001 moved the project guidance into `docs/` and removed the local development-tool configuration from tracking. Use `git log` for the history.
 
 ## Environment (measured 2026-11-29)
+
+Reference environment for reproducibility. Other machines will differ.
 
 - Windows 11 Pro with PowerShell. Git 2.52.0.
 - CPU: Intel Core i3-1115G4, 2 cores, 4 logical processors.

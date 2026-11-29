@@ -1,7 +1,3 @@
----
-inclusion: always
----
-
 # Research principles
 
 These rules apply to every change, experiment, and document in this repository.
