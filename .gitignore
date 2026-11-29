@@ -1,0 +1,44 @@
+# FLUCTLIGHT .gitignore
+# Excluded from version control: virtual environments, datasets, large checkpoints,
+# secrets, and tool caches. Raw experimental measurements are NOT ignored.
+
+# Python bytecode and tool caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Build output
+build/
+dist/
+*.egg-info/
+
+# Datasets and downloads (fetch or regenerate; do not commit)
+data/
+datasets/
+downloads/
+
+# Model checkpoints (do not commit weights)
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+
+# Secrets and local configuration
+.env
+.env.*
+*.pem
+*.key
+secrets/
+
+# OS files
+Thumbs.db
+desktop.ini
+.DS_Store
