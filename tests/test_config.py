@@ -193,5 +193,81 @@ class InvalidConfigTests(unittest.TestCase):
             validate_config([1, 2, 3], config_sha256="0" * 64)
 
 
+class ModelAndDistillationConfigTests(unittest.TestCase):
+    def assert_rejected(self, mutate, expected):
+        with self.assertRaises(ConfigError) as context:
+            support.make_config(mutate)
+        self.assertIn(expected, str(context.exception))
+
+    def test_frozen_architectures_and_hyperparameters(self):
+        cfg = support.make_config()
+        teacher, student = cfg.models.spec("A"), cfg.models.spec("B")
+        self.assertEqual(teacher.layer_sizes, (784, 256, 256, 10))
+        self.assertEqual(teacher.trainable_parameters, 269322)
+        for key in "BCD":
+            self.assertEqual(cfg.models.spec(key).layer_sizes, (784, 64, 64, 10))
+            self.assertEqual(cfg.models.spec(key).trainable_parameters, 55050)
+        self.assertEqual(student.init_stream, "student_init")
+        self.assertEqual(teacher.init_stream, "teacher_init")
+        self.assertEqual((cfg.models.hidden_activation, cfg.models.output, cfg.models.initialization),
+                         ("relu", "raw_logits", "pytorch_default_linear"))
+        self.assertEqual((cfg.distillation.temperature, cfg.distillation.alpha), (2.0, 0.5))
+        self.assertNotIn("E", cfg.models.specs, "model E is reserved and has no specification")
+
+    def test_invalid_model_definitions_are_rejected(self):
+        cases = [
+            (["models", "A", "layer_sizes"], [784, 256, 10], "layer_sizes"),
+            (["models", "A", "layer_sizes"], [783, 256, 256, 10], "dataset.input_dim"),
+            (["models", "A", "layer_sizes"], [784, 256, 256, 9], "dataset.num_classes"),
+            (["models", "A", "trainable_parameters"], 269321, "implied by layer_sizes"),
+            (["models", "B", "trainable_parameters"], 55051, "implied by layer_sizes"),
+            (["models", "C", "layer_sizes"], [784, 64, 32, 10], "implied by layer_sizes"),
+            (["models", "D", "init_stream"], "teacher_init", "models.D.init_stream"),
+            (["models", "A", "init_stream"], "student_init", "models.A.init_stream"),
+            (["models", "hidden_activation"], "tanh", "models.hidden_activation"),
+            (["models", "output"], "softmax", "models.output"),
+            (["models", "initialization"], "custom", "models.initialization"),
+            (["models", "E", "in_scope"], True, "models.E.in_scope"),
+            (["models", "A", "layer_sizes"], [784, 0, 256, 10], "layer_sizes"),
+        ]
+        for path, value, expected in cases:
+            with self.subTest(path=".".join(path), value=value):
+                self.assert_rejected(lambda raw, p=path, v=value: support.set_path(raw, p, v), expected)
+
+    def test_students_must_share_one_architecture(self):
+        def mutate(raw):
+            support.set_path(raw, ["models", "C", "layer_sizes"], [784, 32, 32, 10])
+            support.set_path(raw, ["models", "C", "trainable_parameters"], 784 * 32 + 32 + 32 * 32 + 32 + 32 * 10 + 10)
+        self.assert_rejected(mutate, "identical layer_sizes")
+
+    def test_missing_model_and_distillation_values_are_rejected(self):
+        for path in (["models", "A"], ["models", "B", "layer_sizes"], ["models", "D", "name"], ["models", "E"],
+                     ["training", "distillation"], ["training", "distillation", "temperature"], ["training", "distillation", "alpha"]):
+            with self.subTest(path=".".join(path)):
+                self.assert_rejected(lambda raw, p=path: support.del_path(raw, p), ".".join(path))
+
+    def test_invalid_distillation_hyperparameters_are_rejected(self):
+        cases = [
+            (["training", "distillation", "temperature"], 0.0, "temperature"),
+            (["training", "distillation", "temperature"], -2.0, "temperature"),
+            (["training", "distillation", "temperature"], float("nan"), "temperature"),
+            (["training", "distillation", "temperature"], float("inf"), "temperature"),
+            (["training", "distillation", "temperature"], "2.0", "temperature"),
+            (["training", "distillation", "alpha"], -0.01, "alpha"),
+            (["training", "distillation", "alpha"], 1.01, "alpha"),
+            (["training", "distillation", "alpha"], float("nan"), "alpha"),
+            (["training", "distillation", "alpha"], True, "alpha"),
+            (["training", "distillation", "applies_to"], ["B", "C"], "applies_to"),
+        ]
+        for path, value, expected in cases:
+            with self.subTest(path=".".join(path), value=value):
+                self.assert_rejected(lambda raw, p=path, v=value: support.set_path(raw, p, v), expected)
+
+    def test_closed_interval_endpoints_are_accepted(self):
+        for alpha in (0.0, 1.0):
+            cfg = support.make_config(lambda raw, a=alpha: support.set_path(raw, ["training", "distillation", "alpha"], a))
+            self.assertEqual(cfg.distillation.alpha, alpha)
+
+
 if __name__ == "__main__":
     unittest.main()

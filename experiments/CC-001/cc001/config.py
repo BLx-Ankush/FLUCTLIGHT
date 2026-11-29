@@ -7,6 +7,7 @@ error that names the key. No value is replaced by a default.
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 import tomllib
 from dataclasses import dataclass
@@ -69,6 +70,8 @@ def _float(table, key, path, *, minimum=None, maximum=None) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         _fail(full, f"must be a number, found {type(value).__name__}")
     value = float(value)
+    if not math.isfinite(value):
+        _fail(full, f"must be finite, found {value}")
     if minimum is not None and value < minimum:
         _fail(full, f"must be at least {minimum}, found {value}")
     if maximum is not None and value > maximum:
@@ -167,7 +170,35 @@ class SmokeConfig:
 
 
 @dataclass(frozen=True)
+class ModelSpec:
+    key: str
+    name: str
+    layer_sizes: Tuple[int, ...]
+    trainable_parameters: int
+    init_stream: str
+
+
+@dataclass(frozen=True)
+class ModelsConfig:
+    hidden_activation: str
+    output: str
+    initialization: str
+    specs: Mapping[str, ModelSpec]
+
+    def spec(self, key: str) -> ModelSpec:
+        return self.specs[key]
+
+
+@dataclass(frozen=True)
+class DistillationConfig:
+    temperature: float
+    alpha: float
+
+
+@dataclass(frozen=True)
 class Stage1Config:
+    """The validated view of the configuration used by Stages 1 to 3."""
+
     experiment: str
     revision: int
     experimental_seeds: Tuple[int, ...]
@@ -190,6 +221,8 @@ class Stage1Config:
     idx: IdxConfig
     storage: StorageConfig
     smoke: SmokeConfig
+    models: ModelsConfig
+    distillation: DistillationConfig
     config_sha256: str
 
     def stream(self, name: str) -> StreamSpec:
@@ -318,6 +351,56 @@ def _parse_storage(raw: Mapping[str, Any]) -> StorageConfig:
     )
 
 
+_MODEL_STREAMS = {"A": "teacher_init", "B": "student_init", "C": "student_init", "D": "student_init"}
+
+
+def _parse_models(raw: Mapping[str, Any], input_dim: int, num_classes: int) -> ModelsConfig:
+    models, path = _table(raw, "models", "")
+    activation = _str(models, "hidden_activation", path, equals="relu")
+    output = _str(models, "output", path, equals="raw_logits")
+    initialization = _str(models, "initialization", path, equals="pytorch_default_linear")
+    specs: Dict[str, ModelSpec] = {}
+    for key, stream in _MODEL_STREAMS.items():
+        entry, entry_path = _table(models, key, path)
+        name = _str(entry, "name", entry_path)
+        sizes = _int_list(entry, "layer_sizes", entry_path, minimum=1)
+        if len(sizes) != 4:
+            _fail(
+                _join(entry_path, "layer_sizes"),
+                f"must hold the input size, two hidden sizes, and the output size, found {len(sizes)} values",
+            )
+        if sizes[0] != input_dim or sizes[-1] != num_classes:
+            _fail(
+                _join(entry_path, "layer_sizes"),
+                f"must start with dataset.input_dim ({input_dim}) and end with dataset.num_classes ({num_classes}), found {list(sizes)}",
+            )
+        count = _int(entry, "trainable_parameters", entry_path, minimum=1)
+        implied = sum(i * o + o for i, o in zip(sizes[:-1], sizes[1:]))
+        if count != implied:
+            _fail(
+                _join(entry_path, "trainable_parameters"),
+                f"must equal the count implied by layer_sizes ({implied}), found {count}",
+            )
+        _str(entry, "init_stream", entry_path, equals=stream)
+        specs[key] = ModelSpec(key=key, name=name, layer_sizes=tuple(sizes), trainable_parameters=count, init_stream=stream)
+    if not (specs["B"].layer_sizes == specs["C"].layer_sizes == specs["D"].layer_sizes):
+        _fail(path, "models B, C, and D must have identical layer_sizes")
+    reserved, reserved_path = _table(models, "E", path)
+    _bool(reserved, "in_scope", reserved_path, expected=False)
+    return ModelsConfig(hidden_activation=activation, output=output, initialization=initialization, specs=specs)
+
+
+def _parse_distillation(training: Mapping[str, Any], training_path: str) -> DistillationConfig:
+    table, path = _table(training, "distillation", training_path)
+    temperature = _float(table, "temperature", path, minimum=0.0)
+    if temperature <= 0.0:
+        _fail(_join(path, "temperature"), f"must be greater than 0, found {temperature}")
+    alpha = _float(table, "alpha", path, minimum=0.0, maximum=1.0)
+    if tuple(_str_list(table, "applies_to", path)) != ("B",):
+        _fail(_join(path, "applies_to"), "distillation applies to model B only")
+    return DistillationConfig(temperature=temperature, alpha=alpha)
+
+
 def validate_config(raw: Mapping[str, Any], *, config_sha256: str, require_frozen: bool = True) -> Stage1Config:
     """Validate a parsed configuration and return the typed Stage 1 view."""
     if not isinstance(raw, dict):
@@ -438,6 +521,8 @@ def validate_config(raw: Mapping[str, Any], *, config_sha256: str, require_froze
         _fail(mpath2, "smoke train size + validation size exceeds the training pool")
 
     streams = _parse_streams(raw, split_seed)
+    models_config = _parse_models(raw, input_dim, num_classes)
+    distillation = _parse_distillation(training, trpath)
 
     return Stage1Config(
         experiment=experiment,
@@ -462,6 +547,8 @@ def validate_config(raw: Mapping[str, Any], *, config_sha256: str, require_froze
         idx=idx,
         storage=storage,
         smoke=SmokeConfig(smoke_seed, smoke_train, smoke_validation, smoke_probe),
+        models=models_config,
+        distillation=distillation,
         config_sha256=config_sha256,
     )
 

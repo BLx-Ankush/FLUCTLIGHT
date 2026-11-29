@@ -46,8 +46,8 @@ experiments/CC-001/cc001/
     permutations.py  per-seed task permutations                           (stage 1)
     batches.py       minibatch streams and input assembly                 (stage 1)
     prepare.py       dataset preparation and the Stage 1 integration check (stage 1)
-    models.py        MLP builder, parameter counting, initialization
-    losses.py        distillation loss
+    models.py        MLP, controlled initialization, state access, freezing   (stage 2)
+    losses.py        distillation loss and supervised control loss            (stage 3)
     train.py         source phase, adaptation phase, optimizer handling
     metrics.py       accuracy, LAUC, comparability, retention, forgetting, diagnostics, statistics
     run.py           one seed end to end, run record writer
@@ -86,11 +86,29 @@ Build:
 
 Acceptance: counts match, B, C, and D have identical initial parameters within a seed, A's initialization is independent of the student's, and the same seed gives identical parameters.
 
+Implementation notes:
+
+- Parameters are drawn from a private `torch.Generator`, seeded from the configured entropy with the documented rule (the first 64-bit `SeedSequence` word, masked to 63 bits). Building a model restores the global PyTorch random state, so no other stream moves.
+- The teacher and one canonical student state come from their own streams. B, C, and D each receive a separate copy, with independent storage.
+- Interfaces: `forward` (raw logits), `hidden_activations` and `forward_with_hidden` (post-ReLU activations, no gradient tracking, nothing stored on the model), `count_trainable_parameters`, `get_state` and `set_state`, `state_sha256` (a layout-independent digest), and `freeze` and `is_frozen`.
+- No checkpoint is written. No effective-rank or other metric code exists yet.
+
+Status: implemented and awaiting research review.
+
 ## Stage 3. Distillation loss
 
 Build `(1 - alpha) * CE + alpha * T^2 * KL` with `T = 2.0` and `alpha = 0.5`. CE uses raw student logits. KL is the divergence from the teacher's temperature-softened distribution to the student's, with `batchmean` reduction. The teacher runs without gradients.
 
 Acceptance: the loss matches a hand computation on a small fixed example. `alpha = 0` equals plain cross-entropy. The `T^2` factor is applied. Teacher parameters receive no gradients and are unchanged after a distillation step.
+
+Implementation notes:
+
+- The reference values in the tests come from the definitions of softmax, cross-entropy, and KL(teacher || student), computed with the standard library's `math` module, not from PyTorch.
+- `distillation_loss` returns the total, which keeps its graph for back-propagation, and the components `ce`, `kl`, `scaled_kl`, `weighted_ce`, and `weighted_kl`, which are detached. Temperature and alpha have no defaults. Invalid shapes, label types, temperatures, and alphas raise `LossError`.
+- `infer_teacher_logits` computes the teacher output without a graph and refuses a teacher that is not frozen. The distillation loss refuses teacher logits that carry a graph.
+- `cross_entropy_loss` is the whole loss of model C, and of every model during adaptation.
+
+Status: implemented and awaiting research review.
 
 ## Stage 4. Training and adaptation pipeline
 

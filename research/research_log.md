@@ -50,3 +50,19 @@ Recorded the project vision and the CC-001 baseline plan. The first comparison w
 The records are in `experiments/CC-001/results/dataset/`.
 
 **Interpretation.** None. The hypothesis remains open and unverified.
+
+## 2026-11-29 — CC-001A Stages 2 and 3 complete (architectures and distillation loss)
+
+**Observation.** Stages 2 and 3 of the implementation plan were implemented and approved by the research workspace on 2026-11-29. The protocol parameters of revision 2 were not changed. The approved implementation decisions are: the distillation loss rejects teacher logits that carry an autograd graph, non-finite logits are rejected, classification labels must be `int64`, the additive Stage 1 infrastructure changes are kept, and memory is checked before PyTorch is imported.
+
+- **Architectures.** Teacher A is 784 → 256 → 256 → 10 with 269322 trainable parameters. Students B, C, and D are 784 → 64 → 64 → 10 with 55050 trainable parameters each. All use ReLU hidden layers, biases, raw output logits, and PyTorch's default linear-layer initialization. There are no extra layers, normalization, dropout, or regularization.
+- **Controlled initialization.** For each seed, the teacher state comes from its own stream, and one canonical student state comes from the student stream. B, C, and D each receive a separate copy with independent storage. In all five seeds the three students have identical starting checksums, the teacher differs from the student, and repeated initialization is identical within the recorded environment. Model initialization does not move the global PyTorch or NumPy generators or the dataset and minibatch streams. SHA-256 of the initial states (teacher; canonical student shared by B, C, and D):
+  - Seed 42: teacher `49a1068b9fde566af4e695bca193f4680db3bb751bebccec6a8bd256668071dd`, student `fc7d3b9467dd5e0beb59a4199f07076b809f19cc58f518f5a502e31c0d82a00a`.
+  - Seed 43: teacher `11d4fc5a1028f4d92ac9f75cb48631135ec6edb48395534d2d60a6a23c9a9388`, student `1b3dc0f7ced3fd62e1d19c4344e2f90238cc5f62925847bf41f96080bec7d858`.
+  - Seed 44: teacher `1f1390971724c9eaeeffdf27707e4c2793344bd04605a578ac2fd60dcda6d73c`, student `468a0af8f06c849c2e43b0cad177e6701b0d12532278359a633dbbb84c8b8c5c`.
+  - Seed 45: teacher `4289afe45709ebbad548ad1fa77fda2904fb4c40b067c6da92d8bfe585b2c820`, student `7e7714a5a5f75a003aa7489487b9e1204334eab29580ec134de31e0fe07f7a40`.
+  - Seed 46: teacher `f13243c924f6d924cc4335267bedbc78423ad8acf53babcda18d50c9dedb3f37`, student `a4856983a98940255e261d010af61f34dd8015f53b66a485aebbd496813fb265`.
+- **Distillation loss.** The objective is `(1 - alpha) * CE + alpha * T^2 * KL(teacher || student)` with `T = 2.0`, `alpha = 0.5`, and `batchmean` reduction. On a small synthetic example it matched an independently computed reference (standard-library arithmetic) to about 1e-15. The `alpha = 0` case equals plain cross-entropy, the `alpha = 1` case equals the scaled divergence, and the reverse divergence direction gives a clearly different value. With a frozen teacher, no gradient reaches teacher parameters and the teacher state is unchanged. The supervised control loss for model C has no auxiliary term.
+- **Tests.** 197 automated tests passed, with none skipped and with Python warnings treated as errors. Peak process memory during the suite was about 261 MiB. No model was trained and no real data was used for these checks.
+
+**Interpretation.** None. The hypothesis remains open and unverified.

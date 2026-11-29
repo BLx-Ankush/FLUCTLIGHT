@@ -16,6 +16,24 @@ if str(PACKAGE_ROOT) not in sys.path:
     sys.path.insert(0, str(PACKAGE_ROOT))
 
 from cc001.config import Stage1Config, validate_config  # noqa: E402
+from cc001.resources import free_physical_memory_bytes  # noqa: E402
+
+# Resource rule for PyTorch-based tests: stop below 1 GiB of free physical memory, and prefer 1.5 GiB.
+# This module never imports PyTorch.
+TORCH_MIN_FREE_MIB = 1024
+TORCH_PREFERRED_FREE_MIB = 1536
+
+
+def require_memory_for_torch():
+    """Skip the calling test module, before PyTorch is imported, when free memory is below the floor."""
+    import unittest
+
+    free = free_physical_memory_bytes()
+    if free is not None and free < TORCH_MIN_FREE_MIB * 2**20:
+        raise unittest.SkipTest(
+            f"only {free // 2**20} MiB of physical memory is free, below the {TORCH_MIN_FREE_MIB} MiB floor "
+            f"for PyTorch tests ({TORCH_PREFERRED_FREE_MIB} MiB preferred). Close applications and run again."
+        )
 
 
 def raw_config():

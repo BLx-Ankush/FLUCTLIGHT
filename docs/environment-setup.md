@@ -98,6 +98,8 @@ $env:FLUCTLIGHT_WORK_ROOT = "<work-directory>"
 
 When `FLUCTLIGHT_WORK_ROOT` names a directory, the tests create their temporary folders there. Otherwise they use the system temporary directory.
 
+The tests run sequentially in one process. Do not run several test processes at once. Test modules that import PyTorch skip themselves, before importing it, when less than 1 GiB of physical memory is free. A skipped module is reported as skipped and is not a pass. The tests need 1.5 GiB or more of free physical memory for comfortable operation. On the reference machine the whole suite peaked at about 261 MiB of process memory, so close other applications before running it. To check for warnings as well, run the suite with Python's `-W error` option.
+
 ## Resource notes
 
 Measured on the reference machine (2 CPU cores, about 7.7 GB RAM, with about 0.7 GB free during the check, and a nearly full system drive):
