@@ -6,7 +6,7 @@ Can a smaller neural network keep learning the way its larger predecessor did? T
 
 ## Start here
 
-- [CC-001 experiment plan](experiments/CC-001/README.md) describes the three baselines, what to measure after compression, and when a fourth model would be worth testing.
+- [CC-001 experiment plan](experiments/CC-001/README.md) describes the baseline and reference models (A to D), what to measure after compression, and when a future proposed method (Model E) would be worth testing.
 - [Research vision](research/vision.md) connects [GENESIS](genesis/README.md), [SYNAPSE](synapse/README.md), and the [Cognitive Compiler](cognitive_compiler/README.md).
 - [Hypotheses](research/hypotheses.md) explains what evidence would change the direction of the project.
 - [Literature](research/literature.md) records starting points in distillation and continual learning.

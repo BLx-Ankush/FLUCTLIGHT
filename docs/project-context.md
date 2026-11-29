@@ -1,6 +1,6 @@
 # FLUCTLIGHT project context
 
-Last updated 2026-11-29 during environment initialization (FL-000). The full inspection record is in `docs/FL-000-initialization-report.md`.
+Last updated 2026-11-29 for the CC-001A protocol freeze. The environment inspection record is in `docs/FL-000-initialization-report.md`.
 
 ## Purpose
 
@@ -27,7 +27,7 @@ Research branches:
 
 ## Active experiment
 
-- **CC-001** is the parent experiment directory, "Does compression preserve future learning?" (`experiments/CC-001/README.md`). Its status is "Planned". No runs or results exist.
+- **CC-001** is the parent experiment directory, "Does compression preserve future learning?" (`experiments/CC-001/README.md`). The CC-001A protocol is frozen (revision 2). No runs or results exist.
 - **CC-001A** is the baseline investigation conducted within `experiments/CC-001/` (decision 2).
 - CC-001A implementation has not started.
 
@@ -35,22 +35,19 @@ CC-001 models:
 
 | Model | Role |
 | --- | --- |
-| A, original | Larger network trained on initial tasks. Teacher for B and reference learner. |
-| B, distilled | Smaller student distilled from a frozen copy of A using the initial data. |
-| C, scratch | Same architecture as B, trained from random initialization on the initial data with task labels only. |
+| A, large teacher | Larger network trained on the source tasks. Teacher for B and reference learner. |
+| B, distilled student | Smaller student distilled from a frozen copy of A using the source data. |
+| C, directly trained student | Same architecture as B, trained from the same initial parameters as B on the same source data stream with supervised cross-entropy. |
+| D, fresh student | Same architecture as B, with no source-task training. Reference only. |
+| E | Reserved identifier for a future proposed method. Outside the scope of CC-001A. |
 
-## Protocol decisions not yet recorded
+The primary comparison is B versus C. The design, parameters, metrics, and build plan are in `experiments/CC-001/` (`README.md`, `configs/baseline.toml`, `metrics.md`, `implementation_plan.md`).
 
-The CC-001 protocol requires these decisions before any outcome is observed. The repository records none of them. The research workspace owns them.
+## Protocol decisions
 
-1. Definition of initial and future tasks, and the task order
-2. Datasets and split definitions (training, validation, test, held-out scoring)
-3. Model sizes for A, B, and C
-4. Training budgets and tuning allowances
-5. Paired seed set
-6. Scoring intervals
-7. Practical equivalence margins and the starting-score tolerance
-8. The common budget for the area-under-curve speed metric
+The research workspace supplied the CC-001A baseline decisions on 2026-11-29. They are recorded as revision 2 in `experiments/CC-001/configs/baseline.toml`: tasks and task order, data splits, model sizes, training budgets, seeds, scoring intervals, the common update budget for the learning-curve area, and a provisional two-sided practical-effect threshold of -0.02 and +0.02. No tuning allowance applies, because hyperparameters are fixed. Revision 1 was never committed.
+
+Revision 2 was frozen on 2026-11-29 and resolves all open items O1 to O15. The final wording is in `experiments/CC-001/README.md`. Key decisions: a 0.02 source-performance tolerance, a two-sided threshold, proportional stratification, minibatch and optimizer-state rules, signed forgetting, model naming (A to D, with E reserved), a fixed diagnostic probe using each seed's third source-task permutation, the MNIST source with checksums, and recorded software versions. The official test split stays locked until the unlock conditions in the protocol are met.
 
 ## Repository state
 
@@ -72,7 +69,7 @@ Reference environment for reproducibility. Other machines will differ.
 
 ## Open items
 
-- The protocol decisions above belong to the research workspace.
+- Protocol revision 2 is frozen and all open items are resolved. Implementation proceeds stage by stage under separate authorization, following `experiments/CC-001/implementation_plan.md`. No new dependency is required.
 - The CC-001 hypothesis is approved for testing (decision 3). Its label stays "Open hypothesis", and its wording does not change. Approval for testing does not establish scientific validity.
-- The literature review belongs to the research workspace (decision 4). The open question is which prior studies compare distilled and scratch students as both learn new tasks.
+- The literature review belongs to the research workspace (decision 4). The open question is which prior studies compare distilled and directly trained students as both learn new tasks.
 - No dependency manifest, tests, or code exist yet.
