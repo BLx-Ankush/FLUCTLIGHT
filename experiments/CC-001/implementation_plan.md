@@ -31,21 +31,31 @@ When the first code is committed, add a requirements file that pins every direct
 
 All open items O1 to O15 are resolved in the frozen revision 2. A change after any outcome has been observed needs a new revision and a log entry.
 
-## Proposed layout
+## Layout
 
-Proposed, to be confirmed at stage 1. Keep modules small and avoid extra abstraction.
+Confirmed at stage 1. Stage 1 split the single data module into small modules. Later stages add the remaining files. Keep modules small and avoid extra abstraction.
 
 ```
 experiments/CC-001/cc001/
-    data.py        MNIST acquisition and validation, splits, permutations, minibatch streams
-    models.py      MLP builder, parameter counting, initialization
-    losses.py      distillation loss
-    train.py       source phase, adaptation phase, optimizer handling
-    metrics.py     accuracy, LAUC, comparability, retention, forgetting, diagnostics, statistics
-    run.py         one seed end to end, run record writer
-    aggregate.py   cross-seed summaries and tables
-tests/             unittest modules, small fixtures under tests/fixtures/
+    config.py        TOML loading and validation                          (stage 1)
+    resources.py     data and work roots, disk checks, temp redirection   (stage 1)
+    rng.py           deterministic random streams                         (stage 1)
+    hashing.py       checksums and canonical JSON                         (stage 1)
+    mnist.py         training-file download, IDX parsing, test-split guard (stage 1)
+    splits.py        stratified split and diagnostic probe                (stage 1)
+    permutations.py  per-seed task permutations                           (stage 1)
+    batches.py       minibatch streams and input assembly                 (stage 1)
+    prepare.py       dataset preparation and the Stage 1 integration check (stage 1)
+    models.py        MLP builder, parameter counting, initialization
+    losses.py        distillation loss
+    train.py         source phase, adaptation phase, optimizer handling
+    metrics.py       accuracy, LAUC, comparability, retention, forgetting, diagnostics, statistics
+    run.py           one seed end to end, run record writer
+    aggregate.py     cross-seed summaries and tables
+tests/             unittest modules and tests/support.py, small fixtures under tests/fixtures/
 ```
+
+Setup, environment variables, and dataset commands are in [`docs/environment-setup.md`](../../docs/environment-setup.md).
 
 ## Stage 1. Dataset utilities
 
@@ -62,6 +72,8 @@ Build:
 - **Probe selection** [O8]. 50 validation examples per class, classes in ascending order, with positions and dataset indices preserved. Within each seed, the probe uses that seed's third source-task permutation, for every model and diagnostic moment.
 
 Acceptance: the split sizes and per-class allocations are exact, a tie case is resolved to the lower class label, the subsets are disjoint, the split is identical across seeds, permutations are identical for the same seed and differ across seeds, a repeated stream gives identical batches, and corrupted synthetic IDX bytes are rejected.
+
+Status: complete. Approved by the research workspace on 2026-11-29. Results are recorded in the [research log](../../research/research_log.md) and in `results/dataset/`.
 
 ## Stage 2. Model architectures
 

@@ -1,0 +1,7 @@
+# Direct dependencies of the CC-001A baseline, pinned to the reference environment.
+# The "+cpu" build of PyTorch is published on the PyTorch CPU index, so that index is added here.
+# NumPy comes from the default PyPI index. See docs/environment-setup.md for the full setup
+# commands, the transitive package versions, and how to verify an installation.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu
+numpy==2.4.6

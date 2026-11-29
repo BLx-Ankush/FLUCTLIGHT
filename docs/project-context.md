@@ -29,7 +29,7 @@ Research branches:
 
 - **CC-001** is the parent experiment directory, "Does compression preserve future learning?" (`experiments/CC-001/README.md`). The CC-001A protocol is frozen (revision 2). No runs or results exist.
 - **CC-001A** is the baseline investigation conducted within `experiments/CC-001/` (decision 2).
-- CC-001A implementation has not started.
+- CC-001A Stage 1 (dataset utilities) is implemented and awaiting research review. Stages 2 to 10 have not started.
 
 CC-001 models:
 
@@ -64,7 +64,7 @@ Reference environment for reproducibility. Other machines will differ.
 - RAM: 7.67 GB total. About 1.2 to 1.5 GB free during checks.
 - GPU: no GPU usable by PyTorch. Intel UHD integrated graphics only. No NVIDIA driver tools and no CUDA toolkit. Experiments are CPU-compatible (decision 5).
 - Disk: C: has 4.7 GB free. D: has 133.6 GB free. Prefer D: for datasets, caches, environments, and experimental storage (decision 5).
-- Base Python: `D:\Python311\python.exe` (3.11.9, 64-bit).
+- Base Python: CPython 3.11.9, 64-bit. The interpreter location is machine-specific and is not recorded in tracked files.
 - Project environment: `.venv/` in the repository root (git-ignored). Packages: `torch==2.15.0+cpu`, `numpy==2.4.6`, and their dependencies.
 
 ## Open items
@@ -72,4 +72,4 @@ Reference environment for reproducibility. Other machines will differ.
 - Protocol revision 2 is frozen and all open items are resolved. Implementation proceeds stage by stage under separate authorization, following `experiments/CC-001/implementation_plan.md`. No new dependency is required.
 - The CC-001 hypothesis is approved for testing (decision 3). Its label stays "Open hypothesis", and its wording does not change. Approval for testing does not establish scientific validity.
 - The literature review belongs to the research workspace (decision 4). The open question is which prior studies compare distilled and directly trained students as both learn new tasks.
-- No dependency manifest, tests, or code exist yet.
+- Model, training, and evaluation code do not exist yet. Dependencies are pinned in `requirements.txt`, and setup is documented in `docs/environment-setup.md`.

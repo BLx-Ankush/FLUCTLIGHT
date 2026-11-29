@@ -33,3 +33,20 @@ Recorded the project vision and the CC-001 baseline plan. The first comparison w
 **Status.** Revision 2 is the final protocol revision. It is frozen by the commit that introduces it. No code has run for CC-001A, the dataset has not been downloaded, and no outcome has been observed.
 
 **Interpretation.** None. The hypothesis remains open and unverified.
+
+## 2026-11-29 — CC-001A Stage 1 complete (dataset infrastructure)
+
+**Observation.** Stage 1 of the implementation plan was implemented and approved by the research workspace on 2026-11-29. It covers configuration loading and validation, resource paths, MNIST training-file acquisition and IDX parsing, deterministic stratified splitting, the diagnostic probe, task permutations, and minibatch streams. The protocol parameters of revision 2 were not changed.
+
+- **Tests.** 101 automated tests passed. They need no network access.
+- **Dataset files.** Only the two training files were downloaded, from the approved mirror. Both matched the approved SHA-256 values: train-images `440fcabf73cc546fa21475e81ea370265605f56be210a4024d2ca8f203523609` (9,912,422 bytes) and train-labels `3552534a0a558bbed6aed32b30c495cca23d567ec52cac8be1a0730e8010255c` (28,881 bytes). The official test files were not downloaded, parsed, or read.
+- **Subsets.** Training 10000 and validation 2000 examples, disjoint, with split seed 2026. Training class counts, classes 0 to 9: 987, 1124, 993, 1022, 974, 904, 986, 1044, 975, 991. Validation class counts: 197, 225, 199, 204, 195, 181, 197, 209, 195, 198. The diagnostic probe holds 500 validation examples, 50 per class. SHA-256 of the index arrays: training `3cc1b5395271b8f066606ab93d40143e50c4bd3a5608dc29276f971fcd671cb7`, validation `811c0b4b4c568415b922c65a1000649e64abddfee4fb496667b28077aa1df41f`, probe `a524adf163de55231b64402ec90d2a6e1dd7b5a7c79d8c2851411dc685dae3bf`.
+- **Permutations.** For each of seeds 42 to 46, eight permutations were generated. All are bijective, pairwise distinct, non-identity, reproducible, and persisted with checksums.
+- **Minibatches.** For every seed and task, two independently built streams gave identical sequences of 100 batches. Every batch holds 128 training examples and has no repeat within a pass. A pass holds 78 batches, so the 100-update budget spans a deterministic reshuffle.
+- **Repeatability.** An offline re-run reused the verified files, and all persisted records were byte-identical.
+- **Resources.** Peak process memory during preparation was about 96.5 MiB, and the decompressed training images take 44.9 MiB. Free physical memory was about 709 MiB. Persisted records total about 0.2 MB.
+- **Operational limits.** The research workspace approved the bounded network timeouts, the 50 MB maximum download size, and the 2 GiB minimum free disk space as operational safeguards. They are not changes to the scientific methodology.
+
+The records are in `experiments/CC-001/results/dataset/`.
+
+**Interpretation.** None. The hypothesis remains open and unverified.
