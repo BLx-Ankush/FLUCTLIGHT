@@ -94,16 +94,16 @@ The pipeline stops, and reports, on any of the following. It never retries, rest
 
 Each failure carries a short context: seed, model, phase, task, task-local and total update counts, and the batch digest. A report never holds a tensor or an array. Long values are shortened, and non-finite numbers are written as text. `failure_report` gives the JSON form, and `SeedPipeline.failure` stores it.
 
-## Interfaces reserved for Stage 5
+## Interfaces used by Stage 5
 
-The pipeline computes no scientific metric. Stage 5 plugs in through these points:
+The pipeline itself computes no scientific metric. The Stage 5 metrics, aggregation, and result files ([`results_and_metrics.md`](results_and_metrics.md)) plug in through these points:
 
-- **`PipelineObserver`** with `on_update`, `on_evaluation`, and `on_boundary`. The boundary hook receives the record, the model, and the `DataContext`. It is the place for the diagnostic probe, through `DataContext.probe_inputs()`, which applies the seed's third source-task permutation. After each boundary hook the pipeline checks the model's checksum and stops if the observer changed it.
-- **`SeedResult`** with all records, ledgers, checksums, update counts, optimizer step counts, and per-phase training times. `digest()` is a SHA-256 of the canonical content, without timings, for repeatability checks.
+- **`PipelineObserver`** with `on_update`, `on_evaluation`, and `on_boundary`. The boundary hook receives the record, the model, and the `DataContext`. `DiagnosticObserver` uses it for the diagnostic probe, through `DataContext.probe_inputs()`, which applies the seed's third source-task permutation. After each boundary hook the pipeline checks the model's checksum and stops if the observer changed it.
+- **`SeedResult`** with all records, ledgers, checksums, update counts, optimizer step counts, and per-phase training times. `digest()` is a SHA-256 of the canonical content, without timings, for repeatability checks. `seedrun.run_seed` packages it, with the diagnostic records, as a result bundle.
 - **`model.hidden_activations`** from Stage 2, which does not modify the model.
 - **Raw gradient norms** in every `UpdateRecord`, and the ledger's eligibility information for forgetting.
 
-LAUC, forgetting, dead-ReLU fraction, effective rank, and confidence intervals are not implemented here.
+Attaching the diagnostic observer does not change a result: the digest of a pipeline run with the observer equals the digest of a run without it.
 
 ## Running the tests
 

@@ -55,9 +55,15 @@ experiments/CC-001/cc001/
     records.py       raw record types and the trained-task ledger             (stage 4)
     failures.py      failure types and sanitized reports                      (stage 4)
     pipeline.py      seed orchestration, transition, observer hooks           (stage 4)
-    metrics.py       accuracy, LAUC, comparability, retention, forgetting, diagnostics, statistics
-    run.py           one seed end to end, run record writer
-    aggregate.py     cross-seed summaries and tables
+    metrics.py            LAUC, per-curve metrics, comparability, retention, forgetting, Undefined (stage 5)
+    activation_metrics.py dead-unit accumulator and activation effective rank, NumPy only     (stage 5)
+    diagnostics.py        DiagnosticObserver: probe measurements at the pipeline boundaries   (stage 5)
+    seedmetrics.py        processed tables of one seed from its raw records                   (stage 5)
+    aggregation.py        cross-seed statistics and labels                                    (stage 5)
+    results.py            result files: sealed directories, manifests, ResultStore             (stage 5)
+    seedrun.py            run_seed and run_seed_safely: one seed into a result bundle          (stage 5)
+    aggregate.py          command that aggregates stored seeds without retraining              (stage 5)
+    run.py                the experiment entry point: data loading, memory preflight, per-seed process (not written yet)
 tests/             unittest modules and tests/support.py, small fixtures under tests/fixtures/
 ```
 
@@ -97,7 +103,7 @@ Implementation notes:
 - Parameters are drawn from a private `torch.Generator`, seeded from the configured entropy with the documented rule (the first 64-bit `SeedSequence` word, masked to 63 bits). Building a model restores the global PyTorch random state, so no other stream moves.
 - The teacher and one canonical student state come from their own streams. B, C, and D each receive a separate copy, with independent storage.
 - Interfaces: `forward` (raw logits), `hidden_activations` and `forward_with_hidden` (post-ReLU activations, no gradient tracking, nothing stored on the model), `count_trainable_parameters`, `get_state` and `set_state`, `state_sha256` (a layout-independent digest), and `freeze` and `is_frozen`.
-- No checkpoint is written. No effective-rank or other metric code exists yet.
+- No checkpoint is written. The model module holds no effective-rank or other metric code. Those are in stage 5.
 
 Status: implemented and awaiting research review.
 
@@ -130,7 +136,9 @@ Build, for one seed:
 
 Process settings: `torch.set_num_threads(2)` and `torch.set_num_interop_threads(1)` at process start, before parallel work. Enable deterministic algorithms. Use no DataLoader workers. Run seeds one after another in separate processes.
 
-Implementation: see [`training_pipeline.md`](training_pipeline.md). The pipeline is implemented and tested on small synthetic data with a reduced, explicitly non-protocol budget. The full protocol budget (2900 updates per seed, 14500 over five seeds) is computed and asserted but has not been run. Stage 4 is awaiting research review.
+Implementation: see [`training_pipeline.md`](training_pipeline.md). The pipeline is implemented and tested on small synthetic data with a reduced, explicitly non-protocol budget. The full protocol budget (2900 updates per seed, 14500 over five seeds) is computed and asserted but has not been run.
+
+Status: complete. Approved by the research workspace on 2026-11-29, with these decisions: a 1024 MiB free-memory floor, models adapted one after another, separate source-end and pre-adaptation records, raw per-update gradient L2 norms, explicit non-protocol labeling of reduced budgets, and a memory skip that invalidates a complete validation.
 
 Acceptance: update counts are 300 for each source-phase model and 500 per model for adaptation. The optimizer-state policy holds. Within a seed, B and C see identical source batches, and all four models see identical adaptation batches. Model D has no source training. The test split is never loaded.
 
@@ -139,6 +147,10 @@ Acceptance: update counts are 300 for each source-phase model and 500 per model 
 Build the definitions in `metrics.md`: accuracy; LAUC and the paired difference; the reporting of direction, practical magnitude, and uncertainty against the two-sided bounds [O2]; source-task comparability in integer form [O1]; initial and final accuracy; improvement; baseline-adjusted LAUC and its consistency identity; retention; forgetting with boundaries, eligible history, and signed values [O9]; dead fraction; effective rank with the zero-matrix rule; gradient norm summaries; parameter count; and runtime. Build the cross-seed statistics with the fixed critical value 2.7764451 and sample standard deviation.
 
 Acceptance: see the metric tests in stage 6. Raw per-measurement records are written unmodified. Derived tables are separate files that name their sources.
+
+Implementation: see [`results_and_metrics.md`](results_and_metrics.md) for the exact definitions as implemented, the edge cases, the result file formats, and the commands. Stage 5 also builds the diagnostic observer for the pipeline, the cross-seed statistics, the result recorder, and the command that aggregates stored results (`cc001.aggregate`), which stage 10 then uses. It is tested on synthetic fixtures and on a reduced synthetic pipeline run only. No real-data training has been run, and the locked test split is untouched. The experiment entry point (`run.py`) is not part of Stage 5. Its requirements are listed in `results_and_metrics.md`.
+
+Status: implemented and awaiting the independent correctness audit.
 
 ## Stage 6. Automated tests
 
@@ -198,7 +210,7 @@ Acceptance: five complete runs with run records, matching configuration hashes, 
 
 ## Stage 10. Result aggregation and reporting
 
-Build `aggregate.py` to produce, from the raw files:
+Use `aggregate.py` (built in stage 5) to produce, from the raw files:
 
 - The five paired differences, their mean, standard deviation, and the descriptive 95% interval, with direction, practical magnitude, and uncertainty reported separately against -0.02 and +0.02.
 - The source-task comparability result for every seed, and the initial adaptation-task accuracies of B and C.

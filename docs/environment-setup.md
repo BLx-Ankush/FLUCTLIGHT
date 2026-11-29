@@ -100,7 +100,18 @@ The runner reports passed, failed, errored, and skipped tests separately, and th
 
 When `FLUCTLIGHT_WORK_ROOT` names a directory, the tests create their temporary folders there. Otherwise they use the system temporary directory.
 
-The tests run sequentially in one process. Do not run several test processes at once. Test modules that import PyTorch skip themselves, before importing it, when less than 1 GiB of physical memory is free. A skipped module is reported as skipped and is not a pass. The tests need 1.5 GiB or more of free physical memory for comfortable operation. On the reference machine the whole suite, including the synthetic pipeline tests, peaked at about 324 MiB of process memory, so close other applications before running it.
+## Aggregate stored results
+
+Aggregation reads sealed result files only. It trains nothing, needs no PyTorch, and never overwrites an earlier aggregate. Synthetic results go to `<work root>/synthetic_results` by default and are kept apart from protocol results.
+
+```
+$env:PYTHONPATH = "experiments/CC-001"
+.\.venv\Scripts\python.exe -m cc001.aggregate --run-dir <results_root>/protocol/<run_id> [--name aggregate]
+```
+
+The result formats, and the commands to recompute one seed from its raw records, are in [`experiments/CC-001/results_and_metrics.md`](../experiments/CC-001/results_and_metrics.md).
+
+The tests run sequentially in one process. Do not run several test processes at once. Test modules that import PyTorch skip themselves, before importing it, when less than 1 GiB of physical memory is free. A skipped module is reported as skipped and is not a pass. The tests need 1.5 GiB or more of free physical memory for comfortable operation. On the reference machine the whole suite, including the synthetic pipeline tests, peaked at about 335 MiB of process memory, so close other applications before running it.
 
 ## Resource notes
 

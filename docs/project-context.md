@@ -29,7 +29,7 @@ Research branches:
 
 - **CC-001** is the parent experiment directory, "Does compression preserve future learning?" (`experiments/CC-001/README.md`). The CC-001A protocol is frozen (revision 2). No runs or results exist.
 - **CC-001A** is the baseline investigation conducted within `experiments/CC-001/` (decision 2).
-- CC-001A Stages 1 (dataset utilities), 2 (model architectures), and 3 (distillation loss) are complete and committed. Stage 4 (the source-training and adaptation pipeline) is implemented, tested on synthetic data only, and awaiting research review. Stages 5 to 10 have not started. No real-data training has been run.
+- CC-001A Stages 1 (dataset utilities), 2 (model architectures), 3 (distillation loss), and 4 (the source-training and adaptation pipeline) are complete and committed. Stage 5 (scientific metrics, aggregation, and reproducible result recording) is implemented, tested on synthetic data only, and awaiting the independent correctness audit. The experiment entry point and Stages 6 to 10 have not started. No real-data training has been run.
 
 CC-001 models:
 

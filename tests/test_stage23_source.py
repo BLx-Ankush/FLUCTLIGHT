@@ -118,10 +118,10 @@ class LossSourceTests(unittest.TestCase):
 
 
 class PackageSourceTests(unittest.TestCase):
-    def test_no_stage_5_or_later_machinery_exists(self):
+    def test_no_experiment_entry_point_exists_yet(self):
+        # Stage 5 added the metric, aggregation, and result modules. The program that runs the whole experiment is still unwritten.
         names = {path.name for path in support.SOURCE_DIR.glob("*.py")}
-        for later in ("metrics.py", "run.py", "aggregate.py"):
-            self.assertNotIn(later, names)
+        self.assertNotIn("run.py", names)
 
     def test_no_effective_rank_or_evaluation_metrics_in_the_new_modules(self):
         for path in (MODELS, LOSSES):

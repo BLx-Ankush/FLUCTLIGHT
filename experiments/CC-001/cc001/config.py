@@ -11,6 +11,7 @@ import math
 import re
 import tomllib
 from dataclasses import dataclass
+from fractions import Fraction
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional, Tuple
 
@@ -224,8 +225,28 @@ class DistillationConfig:
 
 
 @dataclass(frozen=True)
+class AnalysisConfig:
+    """Analysis constants from the frozen configuration, for the Stage 5 metrics.
+
+    ``source_examples`` is the number of validation predictions behind one source comparability
+    value: source tasks x validation examples (3 x 2000 = 6000).
+    """
+
+    primary_metric: str
+    practical_threshold: float
+    threshold_bounds: Tuple[float, float]
+    t_critical: float
+    required_seeds: int
+    source_tolerance: float
+    source_tolerance_correct_count: int
+    source_examples: int
+    effective_rank_zero_value: float
+    effective_rank_zero_tolerance: float
+
+
+@dataclass(frozen=True)
 class Stage1Config:
-    """The validated view of the configuration used by Stages 1 to 4."""
+    """The validated view of the configuration used by Stages 1 to 5."""
 
     experiment: str
     revision: int
@@ -254,6 +275,7 @@ class Stage1Config:
     optimizer: OptimizerConfig
     execution: ExecutionConfig
     curve_updates: Tuple[int, ...]
+    analysis: AnalysisConfig
     config_sha256: str
 
     def stream(self, name: str) -> StreamSpec:
@@ -482,6 +504,64 @@ def _parse_curve(raw: Mapping[str, Any], adaptation_updates: int) -> Tuple[int, 
     return tuple(values)
 
 
+_STUDENT_T_975_DF4 = 2.776445105
+
+
+def _parse_analysis(raw: Mapping[str, Any], source_count: int, validation_size: int, seed_count: int) -> AnalysisConfig:
+    analysis, apath = _table(raw, "analysis", "")
+    primary, ppath = _table(analysis, "primary", apath)
+    metric = _str(primary, "metric", ppath, equals="normalized_lauc")
+    threshold = _float(primary, "practical_effect_threshold", ppath, minimum=0.0, maximum=1.0)
+    if threshold <= 0.0:
+        _fail(_join(ppath, "practical_effect_threshold"), f"must be greater than 0, found {threshold}")
+    _str(primary, "threshold_sides", ppath, equals="two-sided")
+    bounds_value, bounds_path = _raw(primary, "threshold_bounds", ppath)
+    if (not isinstance(bounds_value, list) or len(bounds_value) != 2
+            or any(isinstance(b, bool) or not isinstance(b, (int, float)) for b in bounds_value)):
+        _fail(bounds_path, "must be a list of two numbers")
+    bounds = (float(bounds_value[0]), float(bounds_value[1]))
+    if bounds != (-threshold, threshold):
+        _fail(bounds_path, f"must be [-{threshold}, {threshold}] to match practical_effect_threshold, found {list(bounds)}")
+    _str(primary, "equivalence_claims", ppath, equals="none")
+    if seed_count != 5:
+        _fail(_join(apath, "seeds_per_group"), f"the fixed critical value is for 4 degrees of freedom, so five seeds are required, found {seed_count}")
+    t_critical = _float(primary, "t_critical_two_sided_95_df4", ppath, minimum=0.0)
+    if abs(t_critical - _STUDENT_T_975_DF4) > 1e-6:
+        _fail(
+            _join(ppath, "t_critical_two_sided_95_df4"),
+            f"must be the 0.975 quantile of Student t with 4 degrees of freedom ({_STUDENT_T_975_DF4}), found {t_critical}",
+        )
+    comparability, cpath = _table(analysis, "source_comparability", apath)
+    tolerance = _float(comparability, "tolerance", cpath, minimum=0.0, maximum=1.0)
+    if tolerance <= 0.0:
+        _fail(_join(cpath, "tolerance"), f"must be greater than 0, found {tolerance}")
+    count = _int(comparability, "tolerance_correct_count", cpath, minimum=0)
+    examples = source_count * validation_size
+    if Fraction(str(tolerance)) * examples != count:
+        _fail(
+            _join(cpath, "tolerance_correct_count"),
+            f"must equal tolerance x source tasks x validation examples ({tolerance} x {examples}), found {count}",
+        )
+    evaluation, epath = _table(raw, "evaluation", "")
+    diagnostics, dpath = _table(evaluation, "diagnostics", epath)
+    zero_value = _float(diagnostics, "effective_rank_zero_matrix_value", dpath, minimum=0.0, maximum=0.0)
+    zero_tolerance = _float(diagnostics, "effective_rank_zero_tolerance", dpath, minimum=0.0, maximum=1e-6)
+    if zero_tolerance <= 0.0:
+        _fail(_join(dpath, "effective_rank_zero_tolerance"), f"must be greater than 0, found {zero_tolerance}")
+    return AnalysisConfig(
+        primary_metric=metric,
+        practical_threshold=threshold,
+        threshold_bounds=bounds,
+        t_critical=t_critical,
+        required_seeds=seed_count,
+        source_tolerance=tolerance,
+        source_tolerance_correct_count=count,
+        source_examples=examples,
+        effective_rank_zero_value=zero_value,
+        effective_rank_zero_tolerance=zero_tolerance,
+    )
+
+
 def _check_budgets(training, training_path, source_count, adaptation_count, source_updates, adaptation_updates) -> None:
     source, source_path = _table(training, "source_phase", training_path)
     for key, order in (("A", "sequential_by_task"), ("B_and_C", "round_robin_by_task")):
@@ -628,6 +708,7 @@ def validate_config(raw: Mapping[str, Any], *, config_sha256: str, require_froze
     optimizer = _parse_optimizer(training, trpath)
     curve_updates = _parse_curve(raw, adaptation_updates)
     _check_budgets(training, trpath, source_count, adaptation_count, source_updates, adaptation_updates)
+    analysis_config = _parse_analysis(raw, source_count, validation_size, len(experimental))
 
     return Stage1Config(
         experiment=experiment,
@@ -657,6 +738,7 @@ def validate_config(raw: Mapping[str, Any], *, config_sha256: str, require_froze
         optimizer=optimizer,
         execution=execution_config,
         curve_updates=curve_updates,
+        analysis=analysis_config,
         config_sha256=config_sha256,
     )
 
