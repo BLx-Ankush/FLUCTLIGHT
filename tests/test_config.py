@@ -269,5 +269,91 @@ class ModelAndDistillationConfigTests(unittest.TestCase):
             self.assertEqual(cfg.distillation.alpha, alpha)
 
 
+class OptimizerScheduleAndBudgetConfigTests(unittest.TestCase):
+    def assert_rejected(self, mutate, expected):
+        with self.assertRaises(ConfigError) as context:
+            support.make_config(mutate)
+        self.assertIn(expected, str(context.exception))
+
+    def test_frozen_optimizer_execution_and_schedule(self):
+        cfg = support.make_config()
+        optimizer = cfg.optimizer
+        self.assertEqual((optimizer.name, optimizer.lr, optimizer.betas, optimizer.eps, optimizer.weight_decay),
+                         ("Adam", 0.001, (0.9, 0.999), 1e-08, 0.0))
+        self.assertEqual([optimizer.amsgrad, optimizer.maximize, optimizer.capturable, optimizer.differentiable, optimizer.decoupled_weight_decay],
+                         [False] * 5)
+        self.assertEqual((optimizer.foreach, optimizer.fused, optimizer.gradient_clipping, optimizer.learning_rate_schedule),
+                         ("library_default", "library_default", "none", "none"))
+        self.assertEqual((cfg.execution.intra_op_threads, cfg.execution.inter_op_threads, cfg.execution.dataloader_workers,
+                          cfg.execution.deterministic_algorithms), (2, 1, 0, True))
+        self.assertEqual(cfg.curve_updates, (0, 10, 25, 50, 75, 100))
+
+    def test_unsupported_or_invalid_optimizer_settings_are_rejected(self):
+        base = ["training", "optimizer"]
+        cases = [
+            (base + ["name"], "SGD", "training.optimizer.name"),
+            (base + ["lr"], 0.0, "training.optimizer.lr"),
+            (base + ["lr"], 2.0, "training.optimizer.lr"),
+            (base + ["lr"], "0.001", "training.optimizer.lr"),
+            (base + ["betas"], [0.9], "betas"),
+            (base + ["betas"], [0.9, 1.0], "betas"),
+            (base + ["betas"], [-0.1, 0.9], "betas"),
+            (base + ["betas"], "0.9,0.999", "betas"),
+            (base + ["eps"], 0.0, "training.optimizer.eps"),
+            (base + ["eps"], -1e-8, "training.optimizer.eps"),
+            (base + ["weight_decay"], 0.01, "weight_decay"),
+            (base + ["amsgrad"], True, "amsgrad"),
+            (base + ["maximize"], True, "maximize"),
+            (base + ["capturable"], True, "capturable"),
+            (base + ["differentiable"], True, "differentiable"),
+            (base + ["decoupled_weight_decay"], True, "decoupled_weight_decay"),
+            (base + ["foreach"], "true", "foreach"),
+            (base + ["fused"], "true", "fused"),
+            (base + ["gradient_clipping"], "norm", "gradient_clipping"),
+            (base + ["learning_rate_schedule"], "cosine", "learning_rate_schedule"),
+        ]
+        for path, value, expected in cases:
+            with self.subTest(path=".".join(path), value=value):
+                self.assert_rejected(lambda raw, p=path, v=value: support.set_path(raw, p, v), expected)
+
+    def test_missing_optimizer_values_are_rejected_without_defaults(self):
+        for key in ("name", "lr", "betas", "eps", "weight_decay", "amsgrad", "maximize", "capturable", "differentiable",
+                    "decoupled_weight_decay", "foreach", "fused", "gradient_clipping", "learning_rate_schedule"):
+            with self.subTest(key=key):
+                self.assert_rejected(lambda raw, k=key: support.del_path(raw, ["training", "optimizer", k]), f"training.optimizer.{key}")
+        self.assert_rejected(lambda raw: support.del_path(raw, ["training", "optimizer"]), "training.optimizer")
+
+    def test_execution_and_schedule_rules(self):
+        cases = [
+            (["execution", "deterministic_algorithms"], False, "deterministic_algorithms"),
+            (["evaluation", "adaptation_curve_updates"], [5, 10, 25, 50, 75, 100], "start at update 0"),
+            (["evaluation", "adaptation_curve_updates"], [0, 10, 10, 50, 75, 100], "strictly increasing"),
+            (["evaluation", "adaptation_curve_updates"], [0, 10, 25, 50, 75, 90], "must end at"),
+            (["evaluation", "adaptation_curve_updates"], [0, 10, 25, 50, 75, 120], "must end at"),
+            (["evaluation", "pre_adaptation", "models"], ["A", "B", "C"], "A, B, C, D"),
+        ]
+        for path, value, expected in cases:
+            with self.subTest(path=".".join(path), value=value):
+                self.assert_rejected(lambda raw, p=path, v=value: support.set_path(raw, p, v), expected)
+        self.assert_rejected(lambda raw: support.del_path(raw, ["evaluation", "adaptation_curve_updates"]), "adaptation_curve_updates")
+        self.assert_rejected(lambda raw: support.del_path(raw, ["execution", "deterministic_algorithms"]), "deterministic_algorithms")
+
+    def test_update_budgets_must_agree_with_task_counts(self):
+        cases = [
+            (["training", "source_phase", "A", "total_updates"], 299, "total_updates"),
+            (["training", "source_phase", "B_and_C", "total_updates"], 301, "total_updates"),
+            (["training", "source_phase", "A", "order"], "round_robin_by_task", "order"),
+            (["training", "source_phase", "B_and_C", "order"], "sequential_by_task", "order"),
+            (["training", "source_phase", "teacher_frozen_after_source_phase"], False, "teacher_frozen"),
+            (["training", "adaptation_phase", "total_updates_per_model"], 499, "total_updates_per_model"),
+            (["training", "adaptation_phase", "models"], ["B", "C", "D"], "A, B, C, D"),
+            (["training", "adaptation_phase", "teacher_supervision"], True, "teacher_supervision"),
+            (["training", "adaptation_phase", "earlier_task_data_access"], "replay", "earlier_task_data_access"),
+        ]
+        for path, value, expected in cases:
+            with self.subTest(path=".".join(path), value=value):
+                self.assert_rejected(lambda raw, p=path, v=value: support.set_path(raw, p, v), expected)
+
+
 if __name__ == "__main__":
     unittest.main()

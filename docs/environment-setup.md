@@ -93,12 +93,14 @@ The tests need no network and no downloaded data.
 
 ```
 $env:FLUCTLIGHT_WORK_ROOT = "<work-directory>"
-.\.venv\Scripts\python.exe -m unittest discover -s tests
+.\.venv\Scripts\python.exe tests/run_suite.py --warnings-as-errors
 ```
+
+The runner reports passed, failed, errored, and skipped tests separately, and the peak process memory. A skip caused by too little free memory is reported on its own line, prints `VALIDATION INCOMPLETE`, and makes the runner exit with status 3. It is never counted as a pass. The plain `python -m unittest discover -s tests` command also works, but it does not separate memory skips from other skips.
 
 When `FLUCTLIGHT_WORK_ROOT` names a directory, the tests create their temporary folders there. Otherwise they use the system temporary directory.
 
-The tests run sequentially in one process. Do not run several test processes at once. Test modules that import PyTorch skip themselves, before importing it, when less than 1 GiB of physical memory is free. A skipped module is reported as skipped and is not a pass. The tests need 1.5 GiB or more of free physical memory for comfortable operation. On the reference machine the whole suite peaked at about 261 MiB of process memory, so close other applications before running it. To check for warnings as well, run the suite with Python's `-W error` option.
+The tests run sequentially in one process. Do not run several test processes at once. Test modules that import PyTorch skip themselves, before importing it, when less than 1 GiB of physical memory is free. A skipped module is reported as skipped and is not a pass. The tests need 1.5 GiB or more of free physical memory for comfortable operation. On the reference machine the whole suite, including the synthetic pipeline tests, peaked at about 324 MiB of process memory, so close other applications before running it.
 
 ## Resource notes
 

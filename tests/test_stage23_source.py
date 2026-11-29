@@ -118,9 +118,9 @@ class LossSourceTests(unittest.TestCase):
 
 
 class PackageSourceTests(unittest.TestCase):
-    def test_no_stage_4_or_5_machinery_exists(self):
+    def test_no_stage_5_or_later_machinery_exists(self):
         names = {path.name for path in support.SOURCE_DIR.glob("*.py")}
-        for later in ("train.py", "metrics.py", "run.py", "aggregate.py"):
+        for later in ("metrics.py", "run.py", "aggregate.py"):
             self.assertNotIn(later, names)
 
     def test_no_effective_rank_or_evaluation_metrics_in_the_new_modules(self):

@@ -170,6 +170,34 @@ class SmokeConfig:
 
 
 @dataclass(frozen=True)
+class OptimizerConfig:
+    """The frozen Adam settings. Every field is explicit, and unsupported values are rejected."""
+
+    name: str
+    lr: float
+    betas: Tuple[float, float]
+    eps: float
+    weight_decay: float
+    amsgrad: bool
+    maximize: bool
+    capturable: bool
+    differentiable: bool
+    decoupled_weight_decay: bool
+    foreach: str
+    fused: str
+    gradient_clipping: str
+    learning_rate_schedule: str
+
+
+@dataclass(frozen=True)
+class ExecutionConfig:
+    intra_op_threads: int
+    inter_op_threads: int
+    dataloader_workers: int
+    deterministic_algorithms: bool
+
+
+@dataclass(frozen=True)
 class ModelSpec:
     key: str
     name: str
@@ -197,7 +225,7 @@ class DistillationConfig:
 
 @dataclass(frozen=True)
 class Stage1Config:
-    """The validated view of the configuration used by Stages 1 to 3."""
+    """The validated view of the configuration used by Stages 1 to 4."""
 
     experiment: str
     revision: int
@@ -223,6 +251,9 @@ class Stage1Config:
     smoke: SmokeConfig
     models: ModelsConfig
     distillation: DistillationConfig
+    optimizer: OptimizerConfig
+    execution: ExecutionConfig
+    curve_updates: Tuple[int, ...]
     config_sha256: str
 
     def stream(self, name: str) -> StreamSpec:
@@ -401,6 +432,75 @@ def _parse_distillation(training: Mapping[str, Any], training_path: str) -> Dist
     return DistillationConfig(temperature=temperature, alpha=alpha)
 
 
+def _parse_optimizer(training: Mapping[str, Any], training_path: str) -> OptimizerConfig:
+    table, path = _table(training, "optimizer", training_path)
+    name = _str(table, "name", path, equals="Adam")
+    lr = _float(table, "lr", path, minimum=0.0, maximum=1.0)
+    if lr <= 0.0:
+        _fail(_join(path, "lr"), f"must be greater than 0, found {lr}")
+    betas_value, betas_path = _raw(table, "betas", path)
+    if not isinstance(betas_value, list) or len(betas_value) != 2:
+        _fail(betas_path, "must be a list of two numbers")
+    betas = []
+    for item in betas_value:
+        if isinstance(item, bool) or not isinstance(item, (int, float)) or not (0.0 <= float(item) < 1.0):
+            _fail(betas_path, f"each value must be a number in [0, 1), found {item!r}")
+        betas.append(float(item))
+    eps = _float(table, "eps", path, minimum=0.0)
+    if eps <= 0.0:
+        _fail(_join(path, "eps"), f"must be greater than 0, found {eps}")
+    weight_decay = _float(table, "weight_decay", path, minimum=0.0, maximum=0.0)
+    flags = {key: _bool(table, key, path, expected=False)
+             for key in ("amsgrad", "maximize", "capturable", "differentiable", "decoupled_weight_decay")}
+    return OptimizerConfig(
+        name=name,
+        lr=lr,
+        betas=(betas[0], betas[1]),
+        eps=eps,
+        weight_decay=weight_decay,
+        foreach=_str(table, "foreach", path, equals="library_default"),
+        fused=_str(table, "fused", path, equals="library_default"),
+        gradient_clipping=_str(table, "gradient_clipping", path, equals="none"),
+        learning_rate_schedule=_str(table, "learning_rate_schedule", path, equals="none"),
+        **flags,
+    )
+
+
+def _parse_curve(raw: Mapping[str, Any], adaptation_updates: int) -> Tuple[int, ...]:
+    evaluation, path = _table(raw, "evaluation", "")
+    values = _int_list(evaluation, "adaptation_curve_updates", path)
+    key_path = _join(path, "adaptation_curve_updates")
+    if values[0] != 0:
+        _fail(key_path, f"must start at update 0, found {values[0]}")
+    if any(b <= a for a, b in zip(values, values[1:])):
+        _fail(key_path, f"must be strictly increasing, found {list(values)}")
+    if values[-1] != adaptation_updates:
+        _fail(key_path, f"must end at training.adaptation_phase.updates_per_task ({adaptation_updates}), found {values[-1]}")
+    pre, pre_path = _table(evaluation, "pre_adaptation", path)
+    if tuple(_str_list(pre, "models", pre_path)) != ("A", "B", "C", "D"):
+        _fail(_join(pre_path, "models"), "must be A, B, C, D")
+    return tuple(values)
+
+
+def _check_budgets(training, training_path, source_count, adaptation_count, source_updates, adaptation_updates) -> None:
+    source, source_path = _table(training, "source_phase", training_path)
+    for key, order in (("A", "sequential_by_task"), ("B_and_C", "round_robin_by_task")):
+        entry, entry_path = _table(source, key, source_path)
+        _str(entry, "order", entry_path, equals=order)
+        total = _int(entry, "total_updates", entry_path, minimum=1)
+        if total != source_count * source_updates:
+            _fail(_join(entry_path, "total_updates"), f"must equal source tasks x updates per task ({source_count * source_updates}), found {total}")
+    _bool(source, "teacher_frozen_after_source_phase", source_path, expected=True)
+    adaptation, adaptation_path = _table(training, "adaptation_phase", training_path)
+    if tuple(_str_list(adaptation, "models", adaptation_path)) != ("A", "B", "C", "D"):
+        _fail(_join(adaptation_path, "models"), "must be A, B, C, D")
+    total = _int(adaptation, "total_updates_per_model", adaptation_path, minimum=1)
+    if total != adaptation_count * adaptation_updates:
+        _fail(_join(adaptation_path, "total_updates_per_model"), f"must equal adaptation tasks x updates per task ({adaptation_count * adaptation_updates}), found {total}")
+    _bool(adaptation, "teacher_supervision", adaptation_path, expected=False)
+    _str(adaptation, "earlier_task_data_access", adaptation_path, equals="none")
+
+
 def validate_config(raw: Mapping[str, Any], *, config_sha256: str, require_frozen: bool = True) -> Stage1Config:
     """Validate a parsed configuration and return the typed Stage 1 view."""
     if not isinstance(raw, dict):
@@ -502,11 +602,13 @@ def validate_config(raw: Mapping[str, Any], *, config_sha256: str, require_froze
 
     execution, xpath = _table(raw, "execution", "")
     _str(execution, "device", xpath, equals="cpu")
-    _int(execution, "intra_op_threads", xpath, minimum=1, maximum=1024)
-    _int(execution, "inter_op_threads", xpath, minimum=1, maximum=1024)
-    _int(execution, "dataloader_workers", xpath, minimum=0, maximum=0)
+    intra_threads = _int(execution, "intra_op_threads", xpath, minimum=1, maximum=1024)
+    inter_threads = _int(execution, "inter_op_threads", xpath, minimum=1, maximum=1024)
+    workers = _int(execution, "dataloader_workers", xpath, minimum=0, maximum=0)
     _bool(execution, "sequential_execution", xpath, expected=True)
     _bool(execution, "parallel_runs", xpath, expected=False)
+    deterministic = _bool(execution, "deterministic_algorithms", xpath, expected=True)
+    execution_config = ExecutionConfig(intra_threads, inter_threads, workers, deterministic)
 
     storage = _parse_storage(raw)
 
@@ -523,6 +625,9 @@ def validate_config(raw: Mapping[str, Any], *, config_sha256: str, require_froze
     streams = _parse_streams(raw, split_seed)
     models_config = _parse_models(raw, input_dim, num_classes)
     distillation = _parse_distillation(training, trpath)
+    optimizer = _parse_optimizer(training, trpath)
+    curve_updates = _parse_curve(raw, adaptation_updates)
+    _check_budgets(training, trpath, source_count, adaptation_count, source_updates, adaptation_updates)
 
     return Stage1Config(
         experiment=experiment,
@@ -549,6 +654,9 @@ def validate_config(raw: Mapping[str, Any], *, config_sha256: str, require_froze
         smoke=SmokeConfig(smoke_seed, smoke_train, smoke_validation, smoke_probe),
         models=models_config,
         distillation=distillation,
+        optimizer=optimizer,
+        execution=execution_config,
+        curve_updates=curve_updates,
         config_sha256=config_sha256,
     )
 

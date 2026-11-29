@@ -48,7 +48,13 @@ experiments/CC-001/cc001/
     prepare.py       dataset preparation and the Stage 1 integration check (stage 1)
     models.py        MLP, controlled initialization, state access, freezing   (stage 2)
     losses.py        distillation loss and supervised control loss            (stage 3)
-    train.py         source phase, adaptation phase, optimizer handling
+    datacontext.py   one seed's data, batch preparation, data isolation        (stage 4)
+    optimizers.py    Adam construction, independence and step-count checks    (stage 4)
+    train.py         one optimizer update, update budgets, unfreezing         (stage 4)
+    evaluation.py    validation accuracy counts                               (stage 4)
+    records.py       raw record types and the trained-task ledger             (stage 4)
+    failures.py      failure types and sanitized reports                      (stage 4)
+    pipeline.py      seed orchestration, transition, observer hooks           (stage 4)
     metrics.py       accuracy, LAUC, comparability, retention, forgetting, diagnostics, statistics
     run.py           one seed end to end, run record writer
     aggregate.py     cross-seed summaries and tables
@@ -123,6 +129,8 @@ Build, for one seed:
 7. Save one final state per model, under the work root.
 
 Process settings: `torch.set_num_threads(2)` and `torch.set_num_interop_threads(1)` at process start, before parallel work. Enable deterministic algorithms. Use no DataLoader workers. Run seeds one after another in separate processes.
+
+Implementation: see [`training_pipeline.md`](training_pipeline.md). The pipeline is implemented and tested on small synthetic data with a reduced, explicitly non-protocol budget. The full protocol budget (2900 updates per seed, 14500 over five seeds) is computed and asserted but has not been run. Stage 4 is awaiting research review.
 
 Acceptance: update counts are 300 for each source-phase model and 500 per model for adaptation. The optimizer-state policy holds. Within a seed, B and C see identical source batches, and all four models see identical adaptation batches. Model D has no source training. The test split is never loaded.
 

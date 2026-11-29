@@ -22,17 +22,27 @@ from cc001.resources import free_physical_memory_bytes  # noqa: E402
 # This module never imports PyTorch.
 TORCH_MIN_FREE_MIB = 1024
 TORCH_PREFERRED_FREE_MIB = 1536
+MEMORY_SKIP_PREFIX = "INSUFFICIENT_MEMORY:"
+
+
+def is_memory_skip(reason) -> bool:
+    """True for a skip caused by too little free memory. Such a skip means validation is incomplete."""
+    return str(reason).startswith(MEMORY_SKIP_PREFIX)
 
 
 def require_memory_for_torch():
-    """Skip the calling test module, before PyTorch is imported, when free memory is below the floor."""
+    """Skip the calling test module, before PyTorch is imported, when free memory is below the floor.
+
+    The skip reason starts with ``INSUFFICIENT_MEMORY:``. ``tests/run_suite.py`` counts such a skip
+    as incomplete validation, never as a pass.
+    """
     import unittest
 
     free = free_physical_memory_bytes()
     if free is not None and free < TORCH_MIN_FREE_MIB * 2**20:
         raise unittest.SkipTest(
-            f"only {free // 2**20} MiB of physical memory is free, below the {TORCH_MIN_FREE_MIB} MiB floor "
-            f"for PyTorch tests ({TORCH_PREFERRED_FREE_MIB} MiB preferred). Close applications and run again."
+            f"{MEMORY_SKIP_PREFIX} only {free // 2**20} MiB of physical memory is free, below the {TORCH_MIN_FREE_MIB} MiB "
+            f"floor for PyTorch tests ({TORCH_PREFERRED_FREE_MIB} MiB preferred). Close applications and run again."
         )
 
 

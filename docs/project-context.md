@@ -29,7 +29,7 @@ Research branches:
 
 - **CC-001** is the parent experiment directory, "Does compression preserve future learning?" (`experiments/CC-001/README.md`). The CC-001A protocol is frozen (revision 2). No runs or results exist.
 - **CC-001A** is the baseline investigation conducted within `experiments/CC-001/` (decision 2).
-- CC-001A Stage 1 (dataset utilities) is complete and committed. Stages 2 (model architectures) and 3 (distillation loss) are implemented and awaiting research review. Stages 4 to 10 have not started.
+- CC-001A Stages 1 (dataset utilities), 2 (model architectures), and 3 (distillation loss) are complete and committed. Stage 4 (the source-training and adaptation pipeline) is implemented, tested on synthetic data only, and awaiting research review. Stages 5 to 10 have not started. No real-data training has been run.
 
 CC-001 models:
 
@@ -72,4 +72,4 @@ Reference environment for reproducibility. Other machines will differ.
 - Protocol revision 2 is frozen and all open items are resolved. Implementation proceeds stage by stage under separate authorization, following `experiments/CC-001/implementation_plan.md`. No new dependency is required.
 - The CC-001 hypothesis is approved for testing (decision 3). Its label stays "Open hypothesis", and its wording does not change. Approval for testing does not establish scientific validity.
 - The literature review belongs to the research workspace (decision 4). The open question is which prior studies compare distilled and directly trained students as both learn new tasks.
-- The training pipeline, evaluation metrics, and experiment runner do not exist yet. Dependencies are pinned in `requirements.txt`, and setup is documented in `docs/environment-setup.md`.
+- The scientific evaluation metrics and the experiment runner do not exist yet. Dependencies are pinned in `requirements.txt`, and setup is documented in `docs/environment-setup.md`.

@@ -66,3 +66,15 @@ The records are in `experiments/CC-001/results/dataset/`.
 - **Tests.** 197 automated tests passed, with none skipped and with Python warnings treated as errors. Peak process memory during the suite was about 261 MiB. No model was trained and no real data was used for these checks.
 
 **Interpretation.** None. The hypothesis remains open and unverified.
+
+## 2026-11-29 — CC-001A Stage 4 complete (controlled sequential training pipeline)
+
+**Observation.** Stage 4 of the implementation plan was implemented and approved by the research workspace on 2026-11-29. It connects the dataset utilities to the models and adds the source-training, transition, and sequential-adaptation pipeline. The protocol parameters of revision 2 were not changed. The approved implementation decisions are: an available-memory floor of 1024 MiB, model-by-model sequential adaptation, separate source-end and pre-adaptation records, raw per-update gradient L2 norms, explicit non-protocol labelling of reduced-budget runs, and the rule that a memory-related test skip means validation is incomplete.
+
+- **No real-data training has been run.** Every run so far used a small synthetic dataset and an explicitly non-protocol budget (4 updates per source task, 5 per adaptation task, evaluation at updates 0, 1, 3, 5). The official test split was not accessed.
+- **Synthetic run results.** Update counts per seed were 37 for models A, B, and C and 25 for model D, 136 in total. Each count matched Adam's own per-parameter step counter. Under the frozen protocol the required counts are 800, 800, 800, and 500 per model, which is 2900 per seed and 14500 over five seeds. These are computed from the configuration and have not been executed.
+- **Controls verified on the synthetic runs.** The teacher's frozen checksum was unchanged through the training of B and C. Model D equalled its canonical initialization until adaptation. All optimizers were replaced at the transition, with no source-phase optimizer left alive, and parameters were identical across the transition. B and C received identical source minibatches, and all four models received identical adaptation minibatches. Update 0 of every adaptation task was evaluated before its first update. Students have one source boundary (`source_end`), and no per-task history was invented for them.
+- **Repeatability.** Two runs of seed 42, including one in a separate process, gave the same SHA-256 digest of the record content: `87c60bd9680938588f7685ed4d7dc5a3515be170d6a71c2ee1fcd3c80d521f70`. Seed 43 gave a different digest.
+- **Tests.** 333 automated tests passed, with none failed, errored, or skipped, and Python warnings treated as errors. Peak process memory was about 324 MiB. A focused mutation check injected 18 deliberate bugs into a scratch copy, and the suite caught all 18.
+
+**Interpretation.** None. The synthetic results describe the code only. The hypothesis remains open and unverified.
